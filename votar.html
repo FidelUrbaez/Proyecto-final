@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Votación - Plataforma de Encuestas</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1 class="nav-title">Votación de Encuesta</h1>
+            <a href="index.html" class="btn btn-secondary">Ir a Admin</a>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        <div class="container">
+            <h2>Formulario de Votación</h2>
+            <div id="votingMessage" class="message"></div>
+            
+            <form id="votingForm" class="form-container">
+                <div id="votingOptions"></div>
+                <button type="submit" class="btn btn-primary">Enviar Voto</button>
+            </form>
+        </div>
+    </main>
+
+    <script>
+        // Variables globales
+        let participants = JSON.parse(localStorage.getItem('participants')) || [];
+        let positions = JSON.parse(localStorage.getItem('positions')) || [];
+        let votes = JSON.parse(localStorage.getItem('votes')) || {};
+
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', function() {
+            checkVotingAccess();
+            document.getElementById('votingForm').addEventListener('submit', handleVoting);
+        });
+
+        function checkVotingAccess() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const email = urlParams.get('email');
+            
+            if (email) {
+                const participant = participants.find(p => p.email === email.toLowerCase());
+                if (!participant) {
+                    showVotingMessage('error', 'Este correo no está autorizado para votar.');
+                    document.getElementById('votingForm').style.display = 'none';
+                    return;
+                }
+                
+                if (votes[email]) {
+                    showVotingMessage('info', 'Ya has votado anteriormente. Solo se permite un voto por correo.');
+                    document.getElementById('votingForm').style.display = 'none';
+                    return;
+                }
+                
+                showVotingMessage('info', `Hola ${participant.nombre} ${participant.apellido}, puedes proceder a votar.`);
+                loadVotingForm();
+            } else {
+                showVotingMessage('warning', 'Para votar necesitas acceder a través del enlace enviado a tu correo electrónico.');
+                document.getElementById('votingForm').style.display = 'none';
+            }
+        }
+
+        function loadVotingForm() {
+            const container = document.getElementById('votingOptions');
+            container.innerHTML = '';
+            
+            if (positions.length === 0) {
+                container.innerHTML = '<p>No hay cargos/preguntas disponibles para votar.</p>';
+                return;
+            }
+            
+            positions.forEach(position => {
+                const positionDiv = document.createElement('div');
+                positionDiv.className = 'voting-position';
+                positionDiv.innerHTML = `
+                    <h4>${position.name}</h4>
+                    <p>${position.description}</p>
+                    <div class="voting-options">
+                        ${position.candidates.map(candidate => `
+                            <label class="voting-option">
+                                <input type="radio" name="vote-${position.id}" value="${candidate}" required>
+                                <span>${candidate}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                `;
+                container.appendChild(positionDiv);
+            });
+        }
+
+        function handleVoting(e) {
+            e.preventDefault();
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            const email = urlParams.get('email');
+            
+            if (!email) {
+                showVotingMessage('error', 'Acceso no válido para votar.');
+                return;
+            }
+            
+            if (votes[email]) {
+                showVotingMessage('error', 'Ya has votado anteriormente.');
+                return;
+            }
+            
+            const formData = new FormData(e.target);
+            const userVotes = {};
+            
+            positions.forEach(position => {
+                const vote = formData.get(`vote-${position.id}`);
+                if (vote) {
+                    userVotes[position.id] = vote;
+                }
+            });
+            
+            votes[email] = {
+                votes: userVotes,
+                timestamp: new Date().toISOString(),
+                participant: participants.find(p => p.email === email)
+            };
+            
+            localStorage.setItem('votes', JSON.stringify(votes));
+            showVotingMessage('success', '¡Tu voto ha sido registrado exitosamente! Gracias por participar.');
+            
+            document.getElementById('votingForm').style.display = 'none';
+        }
+
+        function showVotingMessage(type, message) {
+            const messageDiv = document.getElementById('votingMessage');
+            messageDiv.className = `message ${type}`;
+            messageDiv.textContent = message;
+        }
+    </script>
+</body>
+</html>
